@@ -77,7 +77,6 @@ if [ "${ENABLE_SFE}" = "true" ]; then
   REQUIRED_SYMBOLS+=(
     "CONFIG_PACKAGE_kmod-shortcut-fe"
     "CONFIG_PACKAGE_kmod-shortcut-fe-cm"
-    "CONFIG_PACKAGE_kmod-fast-classifier"
   )
 fi
 

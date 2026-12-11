@@ -1,0 +1,12 @@
+#!/bin/sh
+# [INPUT]: 依赖 luci-theme-maofan 安装的 /www/luci-static/maofan 静态资源与 /etc/uci-defaults/30-luci-theme-maofan
+# [OUTPUT]: 首次启动将 LuCI 默认主题注册并激活为 /luci-static/maofan
+# [POS]: files/etc/uci-defaults/ 的主题激活钩子，排序在 30-luci-theme-maofan 之后执行
+# [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+
+if [ -d /www/luci-static/maofan ]; then
+	uci -q set luci.themes.Maofan='/luci-static/maofan'
+	uci set luci.main.mediaurlbase='/luci-static/maofan'
+	uci commit luci
+fi
+exit 0

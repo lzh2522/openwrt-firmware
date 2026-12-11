@@ -1,0 +1,255 @@
+name: Build OpenWrt Firmware
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '目标编译机型（默认先构建 SEED AC2，支持扩展 RAX3000M eMMC 与 x86-64）'
+        required: true
+        default: 'seed-ac2'
+        type: choice
+        options:
+          - 'seed-ac2'
+          - 'rax3000m-emmc'
+          - 'x86-64'
+          - 'all'
+      enable_sfe:
+        description: '启用 TurboACC Shortcut-FE (SFE)'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+      publish_release:
+        description: '编译成功后自动发布 GitHub Release'
+        required: false
+        default: true
+        type: boolean
+      enable_ssh:
+        description: '启用编译前 SSH 调试 (tmate)'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  TZ: Asia/Shanghai
+  WORKSPACE: /workdir
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: 仓库门禁校验与矩阵规划
+    runs-on: ubuntu-22.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4.2.2
+
+      - name: 执行仓库门禁脚本
+        run: bash scripts/verify-repo.sh
+
+      - name: 生成目标机型构建矩阵
+        id: plan
+        env:
+          TARGET_INPUT: ${{ github.event.inputs.target || 'seed-ac2' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+
+          devices = {
+              "seed-ac2": {
+                  "device": "seed-ac2",
+                  "platform": "filogic",
+                  "label": "BeeconMini SEED AC2",
+                  "tag_prefix": "SEED-AC2",
+              },
+              "rax3000m-emmc": {
+                  "device": "rax3000m-emmc",
+                  "platform": "filogic",
+                  "label": "CMCC RAX3000M eMMC",
+                  "tag_prefix": "RAX3000M-EMMC",
+              },
+              "x86-64": {
+                  "device": "x86-64",
+                  "platform": "x86_64",
+                  "label": "x86-64 Generic",
+                  "tag_prefix": "X86-64",
+              },
+          }
+          selected = os.environ["TARGET_INPUT"]
+          include = list(devices.values()) if selected == "all" else [devices[selected]]
+          print("matrix=" + json.dumps({"include": include}, separators=(",", ":")))
+          PY
+
+  build:
+    name: 编译 ${{ matrix.label }}
+    needs: verify
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.verify.outputs.matrix) }}
+
+    steps:
+      - name: 释放磁盘空间（保留 swap 与 tool-cache）
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: false
+
+      - name: 检出本仓库
+        uses: actions/checkout@v4.2.2
+
+      - name: 安装 Ubuntu 编译依赖
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo -E apt-get -qq update
+          sudo -E apt-get -qq install -y \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+            build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler \
+            ecj fastjar flex gawk gettext gcc-multilib g++-multilib git gnutls-dev \
+            gperf haveged help2man intltool jq lib32gcc-s1 libc6-dev-i386 libelf-dev \
+            libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev \
+            libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev libssl-dev \
+            libtool lld llvm lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full \
+            patch pkgconf python3 python3-pip python3-ply python3-docutils \
+            python3-pyelftools python3-distutils python3-setuptools \
+            qemu-utils re2c rsync scons squashfs-tools subversion \
+            swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd \
+            perl-modules-5.34
+          sudo -E apt-get -qq autoremove --purge
+          sudo -E apt-get -qq clean
+          sudo timedatectl set-timezone "$TZ"
+          sudo mkdir -p "$WORKSPACE"
+          sudo chown "$USER:$GROUPS" "$WORKSPACE"
+
+      - name: 克隆 ImmortalWrt 锁定基线
+        working-directory: ${{ env.WORKSPACE }}
+        run: |
+          source "$GITHUB_WORKSPACE/scripts/versions.env"
+          git clone "$IMMORTALWRT_REPO" openwrt
+          cd openwrt
+          git checkout "$IMMORTALWRT_COMMIT"
+
+      - name: 整合 2026-04 锁定版 TurboACC
+        run: |
+          bash scripts/integrate-turboacc.sh \
+            "$WORKSPACE/openwrt" \
+            "${{ github.event.inputs.enable_sfe || 'true' }}"
+
+      - name: 整合 MaoFan 主题、OpenSurge 与 OpenAppFilter
+        env:
+          OPENSURGE_REPO_TOKEN: ${{ secrets.OPENSURGE_REPO_TOKEN }}
+        run: |
+          bash scripts/integrate-packages.sh "$WORKSPACE/openwrt"
+
+      - name: 读取 OpenSurge 锁定 Go 版本
+        id: go_meta
+        run: |
+          jq -er '"version=" + (.baseline_go_version | ltrimstr("go"))' \
+            "$WORKSPACE/opensurge-router/inputs/sources.json" >> "$GITHUB_OUTPUT"
+
+      - name: 安装 OpenSurge 匹配 Go 工具链
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go_meta.outputs.version }}
+          cache: false
+
+      - name: 更新 feeds 并应用已知 Bug 补丁
+        run: bash scripts/patch-feeds.sh "$WORKSPACE/openwrt"
+
+      - name: 注入默认配置、MaoFan 主题激活与平台 Vermagic
+        run: |
+          bash scripts/apply-defaults.sh "$WORKSPACE/openwrt" "${{ matrix.platform }}"
+
+      - name: 合成三层配置并执行硬门禁断言
+        run: |
+          bash scripts/assemble-config.sh \
+            "$WORKSPACE/openwrt" \
+            "${{ matrix.device }}" \
+            "${{ github.event.inputs.enable_sfe || 'true' }}"
+
+      - name: SSH 调试 (可选)
+        uses: P3TERX/ssh2actions@v1.0.0
+        if: ${{ github.event.inputs.enable_ssh == true }}
+
+      - name: 下载源码包
+        working-directory: ${{ env.WORKSPACE }}/openwrt
+        run: |
+          make download -j16
+          find dl -size -1024c -exec ls -l {} \;
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: 编译固件
+        working-directory: ${{ env.WORKSPACE }}/openwrt
+        run: |
+          OPENSURGE_GO_BIN="$(command -v go)"
+          echo ">>> 编译 ${{ matrix.label }} | CPU: $(nproc) | Go: $(${OPENSURGE_GO_BIN} version)"
+          if ! make -j"$(nproc)" OPENSURGE_GO="${OPENSURGE_GO_BIN}"; then
+            set +e
+            make -j1 V=s OPENSURGE_GO="${OPENSURGE_GO_BIN}" > build.log 2>&1
+            build_status=$?
+            set -e
+            tail -120 build.log
+            find build_dir -type f -name '*.rej' -print -exec cat {} \;
+            exit "$build_status"
+          fi
+
+      - name: 收集并校验固件产物
+        run: |
+          bash scripts/collect-artifacts.sh \
+            "$WORKSPACE/openwrt" \
+            "${{ matrix.device }}" \
+            "$GITHUB_WORKSPACE/firmware/${{ matrix.device }}"
+
+      - name: 上传固件 Artifacts
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: ImmortalWrt-${{ matrix.tag_prefix }}-${{ github.run_number }}
+          path: firmware/${{ matrix.device }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 生成 Release 元信息
+        id: tag
+        if: ${{ github.event.inputs.publish_release == true }}
+        run: |
+          source scripts/versions.env
+          echo "release_tag=${{ matrix.tag_prefix }}-$(date +'%Y%m%d-%H%M')" >> "$GITHUB_OUTPUT"
+          echo "release_date=$(date +'%Y-%m-%d %H:%M')" >> "$GITHUB_OUTPUT"
+          echo "immortalwrt_commit=${IMMORTALWRT_COMMIT}" >> "$GITHUB_OUTPUT"
+          echo "maofan_tag=${MAOFAN_TAG}" >> "$GITHUB_OUTPUT"
+          echo "opensurge_ref=${OPENSURGE_REF}" >> "$GITHUB_OUTPUT"
+          echo "default_lan_ip=${DEFAULT_LAN_IP}" >> "$GITHUB_OUTPUT"
+
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@v2.3.2
+        if: ${{ github.event.inputs.publish_release == true }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ steps.tag.outputs.release_tag }}
+          name: "${{ matrix.label }} (${{ steps.tag.outputs.release_date }})"
+          body: |
+            ## ImmortalWrt 24.10.1 + OpenSurge + MaoFan + TurboACC (${{ matrix.label }})
+            - **源码**: BeeconMini/immortalwrt (`${{ steps.tag.outputs.immortalwrt_commit }}`) | 内核 6.6.86
+            - **主题**: MaoFan `${{ steps.tag.outputs.maofan_tag }}`（默认激活）
+            - **代理**: OpenSurge Router `${{ steps.tag.outputs.opensurge_ref }}`
+            - **加速**: TurboACC 2026-04 锁版（Flow Offload + Fullcone NAT + BBR，SFE=${{ github.event.inputs.enable_sfe || 'true' }}）
+            - **默认 IP**: `${{ steps.tag.outputs.default_lan_ip }}` | 用户名: `root` | 密码: 无
+          files: firmware/${{ matrix.device }}/*

@@ -60,6 +60,7 @@ make defconfig
 echo "=== 正向必选门禁校验 ==="
 REQUIRED_SYMBOLS=(
   "${DEVICE_SYMBOL}"
+  "CONFIG_USE_LLVM_HOST"
   "CONFIG_PACKAGE_dnsmasq-full"
   "CONFIG_PACKAGE_luci-theme-maofan"
   "CONFIG_PACKAGE_luci-app-maofan"
@@ -95,6 +96,8 @@ FORBIDDEN_SYMBOLS=(
   "CONFIG_PACKAGE_adguardhome"
   "CONFIG_PACKAGE_luci-theme-argon"
   "CONFIG_PACKAGE_luci-app-argon-config"
+  "CONFIG_RUBY_ENABLE_YJIT"
+  "CONFIG_USE_LLVM_BUILD"
 )
 for sym in "${FORBIDDEN_SYMBOLS[@]}"; do
   if grep -q "^${sym}=y$" .config; then

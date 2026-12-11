@@ -154,6 +154,7 @@ jobs:
 
       - name: 整合 MaoFan 主题、OpenSurge 与 OpenAppFilter
         env:
+          OPENSURGE_DEPLOY_KEY: ${{ secrets.OPENSURGE_DEPLOY_KEY }}
           OPENSURGE_REPO_TOKEN: ${{ secrets.OPENSURGE_REPO_TOKEN }}
         run: |
           bash scripts/integrate-packages.sh "$WORKSPACE/openwrt"

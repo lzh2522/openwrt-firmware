@@ -30,11 +30,10 @@
 - **WAN 接口（方案 A）**：删除旧 `wan6`，设置 `network.wan.ipv6='auto'` 与 `delegate='1'`，禁用 `dhcp.wan` 全部 IPv6 服务；切为 PPPoE 拨号后自动拉起 `wan_6` 获取运营商 PD 前缀（若为非拨号 DHCP 上联环境，按文档方案 B 新建 `wan6` 即可）。
 - **LAN 接口**：`ip6assign='60'`、`ip6ifaceid='eui64'`；`dhcp.lan` 设为纯 SLAAC（`ra='server'`、`ra_slaac='1'`、`dhcpv6='disabled'`、`ndp='disabled'`、`dns_service='0'`、`ra_flags='none'`），不通告 IPv6 DNS，确保客户端 DNS 请求统一走 IPv4 进入 OpenSurge / OpenClash 分流链路。
 
-## OpenSurge 仓库拉取方式
+## OpenSurge 私有仓库免切可见性拉取
 
-- **方式一（推荐日常流程）**：触发 CI 前将 `meotao/opensurge-router` 临时切换为公开，编译完成后切回私有，无需配置任何 Secret。
-- **方式二（免切换）**：在构建仓配置只读 Fine-grained PAT Secret `OPENSURGE_REPO_TOKEN`（仅授 `opensurge-router` 的 `Contents: Read-only`）。
-- **本地直连**：设置 `OPENSURGE_LOCAL_DIR=/Volumes/data/cindy/opensurge-router` 跳过远程拉取。
+- **默认方案（已启用）**：已为 `meotao/opensurge-router` 绑定单仓只读 SSH Deploy Key（无写权限、仅限单仓），并将私钥存入本仓 Actions Secret `OPENSURGE_DEPLOY_KEY`。`opensurge-router` 全程保持 **Private** 即可随时触发云端构建。
+- **备选方案**：亦可配置只读 Fine-grained PAT `OPENSURGE_REPO_TOKEN`，或本地编译时设置 `OPENSURGE_LOCAL_DIR=/Volumes/data/cindy/opensurge-router`。
 
 ## 本地门禁校验
 

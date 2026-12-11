@@ -35,6 +35,12 @@ echo "=== 2. 整合自研 OpenSurge (${OPENSURGE_REF}) ==="
 OPENSURGE_STAGE="${WORKSPACE_PARENT}/opensurge-router"
 rm -rf "${OPENSURGE_STAGE}" "${OPENWRT_DIR}/package/opensurge"
 
+# 方案 A：无凭据时跳过 OpenSurge，仅以 OpenClash 作为代理组件
+if [ -z "${OPENSURGE_LOCAL_DIR:-}" ] && [ -z "${OPENSURGE_DEPLOY_KEY:-}" ] && [ -z "${OPENSURGE_REPO_TOKEN:-}" ]; then
+  echo ">>> 未配置 OPENSURGE_LOCAL_DIR / OPENSURGE_DEPLOY_KEY / OPENSURGE_REPO_TOKEN，跳过 OpenSurge 整合（方案 A）"
+  echo ">>> 代理组件将仅保留 OpenClash；跳过 kmod-nft-tproxy 等 OpenSurge 专属包注入"
+else
+
 if [ -n "${OPENSURGE_LOCAL_DIR:-}" ]; then
   if [ ! -f "${OPENSURGE_LOCAL_DIR}/package/opensurge/Makefile" ]; then
     echo "ERROR: OPENSURGE_LOCAL_DIR 无效: ${OPENSURGE_LOCAL_DIR}" >&2
@@ -73,6 +79,8 @@ python3 "${OPENSURGE_STAGE}/upstream/baseline.py" fetch
 # 通过符号链接暴露给 OpenWrt，保持 package/opensurge/Makefile 内 realpath 指向仓库根
 ln -s "${OPENSURGE_STAGE}/package/opensurge" "${OPENWRT_DIR}/package/opensurge"
 echo "✓ OpenSurge 已链接至 package/opensurge -> ${OPENSURGE_STAGE}/package/opensurge"
+
+fi
 
 echo "=== 3. 整合 OpenAppFilter ==="
 rm -rf "${OPENWRT_DIR}/package/OpenAppFilter" "${OPENWRT_DIR}/package/open-app-filter"

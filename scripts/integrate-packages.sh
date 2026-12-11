@@ -48,8 +48,11 @@ else
     AUTH_B64="$(printf 'x-access-token:%s' "${OPENSURGE_REPO_TOKEN}" | base64 | tr -d '\n')"
     GIT_AUTH_ARGS=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}")
   fi
-  git "${GIT_AUTH_ARGS[@]}" clone --depth=1 --branch "${OPENSURGE_REF}" \
-    "${OPENSURGE_REPO}.git" "${OPENSURGE_STAGE}"
+  if ! git "${GIT_AUTH_ARGS[@]}" clone --depth=1 --branch "${OPENSURGE_REF}" \
+    "${OPENSURGE_REPO}.git" "${OPENSURGE_STAGE}"; then
+    echo "ERROR: 拉取 ${OPENSURGE_REPO} (${OPENSURGE_REF}) 失败。若仓库当前为私有，请构建期间临时开放公开或配置 OPENSURGE_REPO_TOKEN。" >&2
+    exit 1
+  fi
 fi
 
 test -f "${OPENSURGE_STAGE}/package/opensurge/Makefile"

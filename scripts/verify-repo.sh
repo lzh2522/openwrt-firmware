@@ -71,6 +71,7 @@ if [ "${VERMAGIC_MEDIATEK_FILOGIC}" = "${VERMAGIC_X86_64}" ]; then
 fi
 for sym in \
   CONFIG_PACKAGE_opensurge=y \
+  CONFIG_PACKAGE_luci-app-openclash=y \
   CONFIG_PACKAGE_luci-theme-maofan=y \
   CONFIG_PACKAGE_luci-app-maofan=y \
   CONFIG_PACKAGE_maofan-data=y \
@@ -83,7 +84,19 @@ for sym in \
     exit 1
   }
 done
-echo "✓ Vermagic 与必选包检查通过"
+for ipv6_rule in \
+  "filter_aaaa='0'" \
+  "ip6ifaceid='eui64'" \
+  "ra='server'" \
+  "dhcpv6='disabled'" \
+  "ndp='disabled'" \
+  "dns_service='0'"; do
+  grep -qF "${ipv6_rule}" files/etc/uci-defaults/92-ipv6-defaults || {
+    echo "ERROR: 92-ipv6-defaults 缺少默认 IPv6 关键项: ${ipv6_rule}" >&2
+    exit 1
+  }
+done
+echo "✓ Vermagic、必选包与默认 IPv6 规则检查通过"
 
 echo "=== [6/6] GEB 分形文档同构门禁（L1 / L2 / L3） ==="
 python3 - <<'PY'

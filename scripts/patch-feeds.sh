@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [INPUT]: 依赖 scripts/versions.env 与 scripts/patch-ttyd-menu.py；参数为 <openwrt_dir>
-# [OUTPUT]: 更新安装 OpenWrt feeds 并修补 Rust、libxcrypt、sbwml golang 与 ttyd 菜单归位
+# [OUTPUT]: 更新 feeds、修补 Rust/OpenClash/libxcrypt/sbwml golang/ttyd 后执行 feeds install
 # [POS]: scripts/ 的 feeds 更新与已知构建缺陷修补器
 # [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -13,13 +13,11 @@ source "${SCRIPT_DIR}/versions.env"
 OPENWRT_DIR="$(cd "${1:?Usage: patch-feeds.sh <openwrt_dir>}" && pwd)"
 cd "${OPENWRT_DIR}"
 
-echo "=== 更新并安装 feeds ==="
+echo "=== 1. 更新 feeds ==="
 if ! grep -q "istore" feeds.conf.default; then
   echo "src-git istore ${ISTORE_FEED_URL}" >> feeds.conf.default
 fi
-
 ./scripts/feeds update -a
-./scripts/feeds install -a
 
 echo "=== Patch A: Rust download-ci-llvm=false ==="
 RUST_MK="feeds/packages/lang/rust/Makefile"
@@ -28,7 +26,14 @@ if [ -f "${RUST_MK}" ]; then
   echo "✓ Rust patched"
 fi
 
-echo "=== Patch B: libxcrypt ${LIBXCRYPT_VERSION} + PKG_FORTIFY_SOURCE:=0 ==="
+echo "=== Patch B: OpenClash 移除 shadowsocks-rust 强制依赖 ==="
+OPENCLASH_MK="feeds/luci/applications/luci-app-openclash/Makefile"
+if [ -f "${OPENCLASH_MK}" ]; then
+  sed -i '/shadowsocks[-_]rust/Id' "${OPENCLASH_MK}"
+  echo "✓ OpenClash shadowsocks-rust dependency removed"
+fi
+
+echo "=== Patch C: libxcrypt ${LIBXCRYPT_VERSION} + PKG_FORTIFY_SOURCE:=0 ==="
 LIBXCRYPT_MK="feeds/packages/libs/libxcrypt/Makefile"
 if [ -f "${LIBXCRYPT_MK}" ]; then
   sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=${LIBXCRYPT_VERSION}/" "${LIBXCRYPT_MK}"
@@ -44,15 +49,16 @@ if [ -f "${LIBXCRYPT_MK}" ]; then
   echo "✓ libxcrypt -> ${PATCHED_VER}"
 fi
 
-echo "=== Patch C: 替换为 sbwml golang ==="
+echo "=== Patch D: 替换为 sbwml golang ==="
 rm -rf feeds/packages/lang/golang
 git clone --depth=1 "${SBWML_GOLANG_REPO}" feeds/packages/lang/golang
 echo "✓ golang replaced"
 
-echo "=== Patch D: ttyd 菜单归入服务 ==="
-for TTYD_DIR in feeds/luci/applications/luci-app-ttyd package/feeds/luci/luci-app-ttyd; do
-  if [ -d "${TTYD_DIR}" ]; then
-    python3 "${SCRIPT_DIR}/patch-ttyd-menu.py" "${TTYD_DIR}"
-  fi
-done
-echo "✓ feeds 补丁全部完成"
+echo "=== Patch E: ttyd 菜单归入服务 ==="
+if [ -d "feeds/luci/applications/luci-app-ttyd" ]; then
+  python3 "${SCRIPT_DIR}/patch-ttyd-menu.py" "feeds/luci/applications/luci-app-ttyd"
+fi
+
+echo "=== 2. 安装 feeds（应用补丁后生成干净包索引） ==="
+./scripts/feeds install -a
+echo "✓ feeds 补丁与安装全部完成"

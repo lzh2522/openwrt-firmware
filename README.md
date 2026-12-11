@@ -1,6 +1,6 @@
-# OpenWrt 多机型固件构建工程（ImmortalWrt 24.10.1 + OpenSurge + MaoFan + TurboACC）
+# OpenWrt 多机型固件构建工程（ImmortalWrt 24.10.1 + OpenSurge + OpenClash + MaoFan + TurboACC）
 
-基于 [meotao/Beeconmini-seed-ac2](https://github.com/meotao/Beeconmini-seed-ac2) 升级重构的模块化 OpenWrt 固件构建工程。
+基于 [meotao/Beeconmini-seed-ac2](https://github.com/meotao/Beeconmini-seed-ac2) 升级重构的通用多机型 OpenWrt 固件构建工程。
 
 ## 支持设备矩阵
 
@@ -13,24 +13,27 @@
 ## 核心软件栈
 
 - **源码基线**：`BeeconMini/immortalwrt` (`9d076a1`，ImmortalWrt 24.10.1 / Linux 6.6.86)
-- **默认主题**：`huladabang/luci-theme-maofan` (`v1.2.0`，含 `luci-theme-maofan`、`luci-app-maofan`、`maofan-data`、`maofan-stun`)，首次开机自动激活为默认主题
-- **透明代理**：自研 `meotao/opensurge-router` (`v0.1.1`)，全内置 `opensurge-openwrt` + `mihomo` + 7 页 LuCI + `kmod-nft-tproxy` + `kmod-nf-conntrack-netlink`
+- **默认主题**：`huladabang/luci-theme-maofan` (`v1.2.0`，含 `luci-theme-maofan`、`luci-app-maofan`、`maofan-data`、`maofan-stun`)，首次开机自动激活
+- **双代理共存（二选一启停）**：
+  - 主用：自研 `meotao/opensurge-router` (`v0.1.1`)，含 `kmod-nft-tproxy`、`kmod-nf-conntrack-netlink`、`nftables-json`
+  - 备份：`luci-app-openclash`（已剔除 `shadowsocks-rust` 依赖，首次开机默认与 OpenSurge 同为关闭态，运行时仅启动其一）
 - **网络加速**：`chenmozhijin/turboacc` **2026-04 编译通过锁版**（`LUCI=2846e3eb85258ac9783d34ee6dda3e8e0644555c`，`PACKAGE=a82479aaebb34c90134d66be2200a9dd50f469fb`）
 - **其他内置**：`dnsmasq-full`、OpenAppFilter (`OAF`)、`nlbwmon`、`vlmcsd`、`ttyd`（移入服务菜单）、`iStore`、`filemanager`、`autoreboot`
-- **默认地址**：LAN IP `192.168.88.1`，无密码
+- **默认网络**：LAN IP `192.168.88.1`，无密码
 
-## 仓库前置配置（私有仓令牌）
+## 默认 IPv6 策略（Aethersailor 方案 A）
 
-`meotao/opensurge-router` 当前为私有仓库。在 GitHub Actions 中构建前，需在目标仓库 **Settings → Secrets and variables → Actions** 中添加只读 Fine-grained PAT：
+首次启动由 `files/etc/uci-defaults/92-ipv6-defaults` 自动写入：
 
-- Secret 名称：`OPENSURGE_REPO_TOKEN`
-- 最小权限：`meotao/opensurge-router` 的 `Contents: Read-only`
+- **dnsmasq**：`filter_aaaa='0'`，允许通过 IPv4 DNS 通道返回 AAAA 记录。
+- **WAN 接口（方案 A）**：删除旧 `wan6`，设置 `network.wan.ipv6='auto'` 与 `delegate='1'`，禁用 `dhcp.wan` 全部 IPv6 服务；切为 PPPoE 拨号后自动拉起 `wan_6` 获取运营商 PD 前缀（若为非拨号 DHCP 上联环境，按文档方案 B 新建 `wan6` 即可）。
+- **LAN 接口**：`ip6assign='60'`、`ip6ifaceid='eui64'`；`dhcp.lan` 设为纯 SLAAC（`ra='server'`、`ra_slaac='1'`、`dhcpv6='disabled'`、`ndp='disabled'`、`dns_service='0'`、`ra_flags='none'`），不通告 IPv6 DNS，确保客户端 DNS 请求统一走 IPv4 进入 OpenSurge / OpenClash 分流链路。
 
-若在本地已有 OpenSurge 源码目录，可通过环境变量直连跳过远程拉取：
+## OpenSurge 仓库拉取方式
 
-```bash
-OPENSURGE_LOCAL_DIR=/Volumes/data/cindy/opensurge-router bash scripts/integrate-packages.sh /workdir/openwrt
-```
+- **方式一（推荐日常流程）**：触发 CI 前将 `meotao/opensurge-router` 临时切换为公开，编译完成后切回私有，无需配置任何 Secret。
+- **方式二（免切换）**：在构建仓配置只读 Fine-grained PAT Secret `OPENSURGE_REPO_TOKEN`（仅授 `opensurge-router` 的 `Contents: Read-only`）。
+- **本地直连**：设置 `OPENSURGE_LOCAL_DIR=/Volumes/data/cindy/opensurge-router` 跳过远程拉取。
 
 ## 本地门禁校验
 

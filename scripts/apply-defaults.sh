@@ -33,12 +33,14 @@ echo "=== 1. 修改默认 LAN IP -> ${DEFAULT_LAN_IP} ==="
 sed -i "s/192\.168\.1\.1/${DEFAULT_LAN_IP}/g" package/base-files/files/bin/config_generate
 grep -q "${DEFAULT_LAN_IP}" package/base-files/files/bin/config_generate
 
-echo "=== 2. 注入 uci-defaults（MaoFan 默认主题 + uhttpd 上传修复） ==="
+echo "=== 2. 注入 uci-defaults（MaoFan 默认主题 + uhttpd 上传修复 + 默认 IPv6 方案） ==="
 mkdir -p package/base-files/files/etc/uci-defaults
 install -m 0755 "${REPO_ROOT}/files/etc/uci-defaults/90-default-theme" \
   package/base-files/files/etc/uci-defaults/90-default-theme
 install -m 0755 "${REPO_ROOT}/files/etc/uci-defaults/91-uhttpd-upload-fix" \
   package/base-files/files/etc/uci-defaults/91-uhttpd-upload-fix
+install -m 0755 "${REPO_ROOT}/files/etc/uci-defaults/92-ipv6-defaults" \
+  package/base-files/files/etc/uci-defaults/92-ipv6-defaults
 
 echo "=== 3. 锁定平台 vermagic (${PLATFORM}: ${VERMAGIC}) ==="
 printf '%s\n' "${VERMAGIC}" > vermagic

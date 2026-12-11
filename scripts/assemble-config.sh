@@ -66,6 +66,7 @@ REQUIRED_SYMBOLS=(
   "CONFIG_PACKAGE_maofan-data"
   "CONFIG_PACKAGE_maofan-stun"
   "CONFIG_PACKAGE_opensurge"
+  "CONFIG_PACKAGE_luci-app-openclash"
   "CONFIG_PACKAGE_kmod-nft-tproxy"
   "CONFIG_PACKAGE_kmod-nf-conntrack-netlink"
   "CONFIG_PACKAGE_luci-app-turboacc"

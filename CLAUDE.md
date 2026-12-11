@@ -3,7 +3,7 @@ stack: ImmortalWrt 24.10.1 (9d076a1) + Linux 6.6.86 + GitHub Actions + Bash + Py
 directory:
   .github/: GitHub Actions 工作流编排（1 个子目录：workflows/）
   configs/: 正交三层 OpenWrt Kconfig 配置（3 个子目录：common/、platforms/、devices/）
-  files/: 固件 rootfs 覆盖文件与首次启动 uci-defaults 钩子（1 个子目录：etc/）
+  files/: 固件 rootfs 覆盖文件、uci-defaults 钩子与 OPKG 自动选源组件（2 个子目录：etc/、usr/）
   scripts/: 源码集成、Feeds 修补、配置合成、产物收集与仓库校验门禁脚本
 config:
   scripts/versions.env: 全仓唯一锁版与平台 Vermagic 常量清单

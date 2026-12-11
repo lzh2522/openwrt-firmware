@@ -1,0 +1,9 @@
+# ImmortalWrt 24.10.1 镜像源候选池（已实测 filogic / x86_64 / kmods 均返回 HTTP 200）
+# 由 /usr/sbin/opkg-select-mirror 并行测速并自动选择最快可用源
+https://mirrors.vsean.net/openwrt
+https://mirrors.cernet.edu.cn/immortalwrt
+https://mirrors.ustc.edu.cn/immortalwrt
+https://mirrors.nju.edu.cn/immortalwrt
+https://mirrors.pku.edu.cn/immortalwrt
+https://mirror.sjtu.edu.cn/immortalwrt
+https://downloads.immortalwrt.org

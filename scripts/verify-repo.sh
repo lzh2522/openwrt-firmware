@@ -11,8 +11,11 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
 echo "=== [1/6] Shell 与 Python 静态语法检查 ==="
-for sh_file in scripts/*.sh scripts/versions.env files/etc/uci-defaults/*; do
+for sh_file in scripts/*.sh scripts/versions.env; do
   bash -n "${sh_file}"
+done
+for posix_file in files/etc/uci-defaults/* files/etc/hotplug.d/iface/* files/usr/sbin/*; do
+  sh -n "${posix_file}"
 done
 python3 -m py_compile scripts/patch-ttyd-menu.py
 echo "✓ 语法检查通过"
@@ -96,7 +99,16 @@ for ipv6_rule in \
     exit 1
   }
 done
-echo "✓ Vermagic、必选包与默认 IPv6 规则检查通过"
+mirror_count="$(grep -c '^https://' files/etc/opkg/mirrors.list || true)"
+if [ "${mirror_count}" -lt 5 ]; then
+  echo "ERROR: files/etc/opkg/mirrors.list 有效镜像数量不足 (${mirror_count})" >&2
+  exit 1
+fi
+grep -q '^https://downloads\.immortalwrt\.org$' files/etc/opkg/mirrors.list || {
+  echo "ERROR: files/etc/opkg/mirrors.list 缺少官方源兜底" >&2
+  exit 1
+}
+echo "✓ Vermagic、必选包、默认 IPv6 与 OPKG 镜像池检查通过"
 
 echo "=== [6/6] GEB 分形文档同构门禁（L1 / L2 / L3） ==="
 python3 - <<'PY'
@@ -130,12 +142,14 @@ for d in l2_dirs:
         expected = child.name + ("/" if child.is_dir() else "")
         assert expected in text, f"L2 {doc} 漏列成员: {expected}"
 
-# 3. 所有脚本与 uci-defaults 携带 L3 四段标记
+# 3. 所有脚本与运行期文件携带 L3 四段标记
 l3_files = (
     list((root / "scripts").glob("*.sh"))
     + list((root / "scripts").glob("*.py"))
     + [root / "scripts/versions.env"]
     + list((root / "files/etc/uci-defaults").iterdir())
+    + list((root / "files/etc/hotplug.d/iface").iterdir())
+    + list((root / "files/usr/sbin").iterdir())
 )
 for path in l3_files:
     text = path.read_text(encoding="utf-8")

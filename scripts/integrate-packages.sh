@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# [INPUT]: 依赖 scripts/versions.env 与环境变量 OPENSURGE_LOCAL_DIR / OPENSURGE_DEPLOY_KEY / OPENSURGE_REPO_TOKEN；参数为 <openwrt_dir>
-# [OUTPUT]: 向 <openwrt_dir>/package 集成 MaoFan 4 包、OpenSurge 符号链接与 OpenAppFilter
+# [INPUT]: 依赖 scripts/versions.env 与环境变量 OPENSURGE_LOCAL_DIR / OPENSURGE_DEPLOY_KEY / OPENSURGE_REPO_TOKEN（三者均未设置时跳过 OpenSurge，方案 A）；参数为 <openwrt_dir>
+# [OUTPUT]: 向 <openwrt_dir>/package 集成 MaoFan 4 包、OpenSurge 符号链接（可跳过）与 OpenAppFilter
 # [POS]: scripts/ 的第三方与自研包集成器，在 feeds update 之前执行
 # [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -35,10 +35,10 @@ echo "=== 2. 整合自研 OpenSurge (${OPENSURGE_REF}) ==="
 OPENSURGE_STAGE="${WORKSPACE_PARENT}/opensurge-router"
 rm -rf "${OPENSURGE_STAGE}" "${OPENWRT_DIR}/package/opensurge"
 
-# 方案 A：无凭据时跳过 OpenSurge，仅以 OpenClash 作为代理组件
+# 方案 A：三项凭据/本地源均未提供时跳过 OpenSurge，代理组件仅保留 OpenClash
 if [ -z "${OPENSURGE_LOCAL_DIR:-}" ] && [ -z "${OPENSURGE_DEPLOY_KEY:-}" ] && [ -z "${OPENSURGE_REPO_TOKEN:-}" ]; then
   echo ">>> 未配置 OPENSURGE_LOCAL_DIR / OPENSURGE_DEPLOY_KEY / OPENSURGE_REPO_TOKEN，跳过 OpenSurge 整合（方案 A）"
-  echo ">>> 代理组件将仅保留 OpenClash；跳过 kmod-nft-tproxy 等 OpenSurge 专属包注入"
+  echo ">>> 代理组件仅保留 OpenClash；不注入 OpenSurge 专属包与 baseline 预拉取"
 else
 
 if [ -n "${OPENSURGE_LOCAL_DIR:-}" ]; then
@@ -65,7 +65,7 @@ else
   fi
   if ! git "${GIT_AUTH_ARGS[@]}" clone --depth=1 --branch "${OPENSURGE_REF}" \
     "${OPENSURGE_REPO}.git" "${OPENSURGE_STAGE}"; then
-    echo "ERROR: 拉取 ${OPENSURGE_REPO} (${OPENSURGE_REF}) 失败。请配置 OPENSURGE_DEPLOY_KEY / OPENSURGE_REPO_TOKEN 或临时公开源仓。" >&2
+    echo "ERROR: 拉取 ${OPENSURGE_REPO} (${OPENSURGE_REPO}) 失败。请配置 OPENSURGE_DEPLOY_KEY / OPENSURGE_REPO_TOKEN 或临时公开源仓。" >&2
     exit 1
   fi
 fi
